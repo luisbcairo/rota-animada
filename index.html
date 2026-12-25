@@ -111,6 +111,9 @@ nav.abas button{flex:1;display:grid;justify-items:center;gap:2px;font-size:10px;
     <label class="cel"><span>Capa de abertura</span><input type="checkbox" id="capa"></label>
     <label class="cel acao"><span>Escolher foto da capa</span><input type="file" id="fcapa" accept="image/*"></label>
     <label class="cel"><span>Encerramento</span><input type="checkbox" id="fim"></label>
+    <div class="cel"><span>Foto</span><select id="fotoEst" class="oculto" data-seg><option value="normal">Normal</option><option value="destaque">Destaque</option></select></div>
+    <label class="cel"><span>Título grande</span><input type="checkbox" id="tituloGrande"></label>
+    <label class="cel"><span>Contador em pílula</span><input type="checkbox" id="pilula"></label>
     <label class="cel"><span>Datas</span><input type="checkbox" id="datas"></label>
     <label class="cel"><span>Contador de km</span><input type="checkbox" id="contador"></label>
     <label class="cel"><span>Distância em cada trecho</span><input type="checkbox" id="etiquetas"></label>
@@ -264,7 +267,7 @@ document.querySelectorAll('#resumo input').forEach(c=>{c.checked=marcados.includ
   marcados=[...document.querySelectorAll('#resumo input:checked')].map(x=>x.value);
   try{localStorage.setItem('rota-resumo',JSON.stringify(marcados))}catch(e){}
   parar();parado()}});
-let cfg={tfoto:'2',tam:'1',capa:true,fim:true,datas:true,contador:true,etiquetas:true};
+let cfg={tfoto:'2',tam:'1',capa:true,fim:true,datas:true,contador:true,etiquetas:true,fotoEst:'normal',tituloGrande:false,pilula:false};
 try{Object.assign(cfg,JSON.parse(localStorage.getItem('rota-cfg')))}catch(e){}
 for(const k in cfg){const el=$(k),cx=el.type==='checkbox';el[cx?'checked':'value']=cfg[k];el.onchange=()=>{cfg[k]=cx?el.checked:el.value;try{localStorage.setItem('rota-cfg',JSON.stringify(cfg))}catch(e){}parar();parado()}}
 $('fcapa').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const url=await reduz(f),id='c'+Date.now();await carregaFoto(id,url);guarda(id,url);dados.viagens[dados.atual].capa=id;salvar();cfg.capa=true;$('capa').checked=true;parar();desenha(1.5);$('aviso').textContent='Foto da capa definida.'}catch(err){$('aviso').textContent='Não consegui abrir essa foto.'}};
@@ -666,8 +669,15 @@ function cena(t){
   // título e contador
   if(titulo){const fade=g.createLinearGradient(0,0,0,H*.15);fade.addColorStop(0,'rgba(5,12,22,.85)');fade.addColorStop(1,'rgba(5,12,22,0)');g.fillStyle=fade;g.fillRect(0,0,W,H*.15)}
   g.fillStyle='#fff';g.shadowColor='rgba(0,0,0,.75)';g.shadowBlur=14*u;
-  escreve(titulo,W/2,H*.08,W*.9,70*u);
-  if(km&&cfg.contador){g.font=`700 ${48*u}px system-ui,sans-serif`;g.fillText(fmt(km),W/2,H*.93)}
+  if(!(foto&&cfg.tituloGrande))escreve(titulo,W/2,H*.08,W*.9,70*u);
+  if(km&&cfg.contador){
+    if(cfg.pilula){
+      const tot=T.reduce((a,x)=>a+x.km,0),txt=fmt(km).toUpperCase();g.font=`800 ${54*u}px system-ui,sans-serif`;
+      const w=Math.max(g.measureText(txt).width,g.measureText(fmt(tot).toUpperCase()).width)+80*u,h=96*u,cy=H*.905;
+      g.shadowColor='transparent';g.fillStyle='rgba(8,10,14,.82)';g.beginPath();g.roundRect?g.roundRect(W/2-w/2,cy-h/2,w,h,h/2):g.rect(W/2-w/2,cy-h/2,w,h);g.fill();
+      g.fillStyle='#fff';g.fillText(txt,W/2,cy+3*u);
+    }else{g.font=`700 ${48*u}px system-ui,sans-serif`;g.fillText(fmt(km),W/2,H*.93)}
+  }
   g.shadowColor='transparent';g.shadowBlur=0;
   if(foto){const ids=fotosDe(foto.i),n=Math.min(ids.length-1,Math.floor(foto.t/tfoto()));if(n>=0)polaroid(paradas[foto.i],fotos[ids[n]],foto.t-n*tfoto(),n)}
   const ini=abertura()+viagemT()+2;
@@ -676,11 +686,25 @@ function cena(t){
 
 function polaroid(p,im,t,n){
   const u=Math.min(cv.width,cv.height)/1080,W=cv.width,H=cv.height,e=suave(t/.3)*(1-suave((t-tfoto()+.25)/.25));if(e<=0)return;
-  const k=Math.min(W*.8/im.width,H*.56/im.height),w=im.width*k,h=im.height*k,m=24*u,leg=90*u;
-  g.save();g.globalAlpha=e;g.translate(W/2,H/2);g.scale(.85+.15*e,.85+.15*e);g.rotate(n%2?.025:-.025);
-  g.shadowColor='rgba(0,0,0,.55)';g.shadowBlur=40*u;g.fillStyle='#fff';g.fillRect(-w/2-m,-(h+leg)/2-m,w+2*m,h+leg+2*m);g.shadowColor='transparent';
-  const z=1+.12*Math.min(1,t/tfoto());g.save();g.beginPath();g.rect(-w/2,-(h+leg)/2,w,h);g.clip();g.drawImage(im,-w*z/2,-(h+leg)/2-h*(z-1)/2,w*z,h*z);g.restore();g.fillStyle='#17222e';g.font=`700 ${40*u}px system-ui,sans-serif`;
-  g.fillText(p.n+(cfg.datas&&p.data?' · '+p.data.split('-').reverse().join('/'):''),0,(h+leg)/2-leg/2+m/3,w);g.restore();
+  const dest=cfg.fotoEst==='destaque',gr=cfg.tituloGrande;
+  const k=Math.min(W*(dest?.9:.8)/im.width,H*(dest?.6:.56)/im.height),w=im.width*k,h=im.height*k,m=(dest?28:24)*u,leg=(gr?34:90)*u;
+  const q=Math.min(1,t/.42),back=1+2.70158*Math.pow(q-1,3)+1.70158*Math.pow(q-1,2);
+  const rot=(n%2?.025:-.025)*(dest?1+(1-q)*3:1),esc=dest?.55+.45*back:.85+.15*e,dy=dest?-(1-q)*H*.07:0;
+  if(gr){
+    g.save();g.globalAlpha=e;g.textAlign='center';g.textBaseline='middle';g.shadowColor='rgba(0,0,0,.8)';g.shadowBlur=16*u;
+    g.fillStyle='#fff';g.font=`800 ${(p.n.length>14?66:80)*u}px system-ui,sans-serif`;g.fillText(p.n,W/2,H*.075,W*.92);
+    let nome;try{nome=p.c&&new Intl.DisplayNames(['pt-BR'],{type:'region'}).of(p.c)}catch(x){}
+    let dt='';if(cfg.datas&&p.data){const[a,b,c]=p.data.split('-').map(Number);dt=new Date(a,b-1,c).toLocaleDateString('pt-BR',{day:'numeric',month:'long'})}
+    const sub=[nome||p.c,dt].filter(Boolean).join(' · ');
+    g.fillStyle='#ffc83d';g.font=`700 ${38*u}px system-ui,sans-serif`;if(sub)g.fillText(sub,W/2,H*.075+62*u,W*.9);
+    g.restore();
+  }
+  g.save();g.globalAlpha=e;g.translate(W/2,H/2+dy);g.scale(esc,esc);g.rotate(rot);
+  g.shadowColor=dest?'rgba(0,0,0,.8)':'rgba(0,0,0,.55)';g.shadowBlur=(dest?80:40)*u;g.shadowOffsetY=(dest?24:0)*u;g.fillStyle='#fff';g.fillRect(-w/2-m,-(h+leg)/2-m,w+2*m,h+leg+2*m);g.shadowColor='transparent';g.shadowOffsetY=0;
+  const z=1+.12*Math.min(1,t/tfoto());g.save();g.beginPath();g.rect(-w/2,-(h+leg)/2,w,h);g.clip();g.drawImage(im,-w*z/2,-(h+leg)/2-h*(z-1)/2,w*z,h*z);g.restore();
+  if(!gr){g.fillStyle='#17222e';g.font=`700 ${40*u}px system-ui,sans-serif`;
+    g.fillText(p.n+(cfg.datas&&p.data?' · '+p.data.split('-').reverse().join('/'):''),0,(h+leg)/2-leg/2+m/3,w)}
+  g.restore();
 }
 
 function linhasResumo(T){
